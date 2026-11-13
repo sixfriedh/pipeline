@@ -125,7 +125,7 @@ ${entrees}
           workingDirectory: \${{ matrix.dossier }}
           # Une branche autre que main publie une version, sans toucher au
           # trafic : c'est l'aperçu. Seule main déploie pour de vrai.
-          command: \${{ github.ref == 'refs/heads/main' && 'deploy' || 'versions upload' }}
+          command: \${{ github.ref == 'refs/heads/main' && 'deploy' || 'versions upload --preview-alias apercu' }}
 `;
 }
 
