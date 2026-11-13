@@ -1,0 +1,20 @@
+[
+  {
+    "worker": "educagames-api",
+    "dossier": "api",
+    "construction": "npm ci",
+    "tests": "npm test"
+  },
+  {
+    "worker": "educagames-web",
+    "dossier": "frontend",
+    "construction": "npm ci && npx opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion",
+    "tests": ""
+  },
+  {
+    "worker": "educagames-play",
+    "dossier": "play",
+    "construction": "npm ci",
+    "tests": "npm test"
+  }
+]
