@@ -102,7 +102,11 @@ function enchainement(plan) {
     '          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}',
     '          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
     '          workingDirectory: ${{ matrix.dossier }}',
-    "          command: ${{ github.ref == 'refs/heads/main' && 'deploy' || format('deploy --name {0}-preview', matrix.worker) }}",
+    // L apercu passe par `--env preview` et non par `--name` : c est ce qui fait
+    // pointer ses liaisons (API, base, bucket) vers les ressources d apercu au
+    // lieu de celles de production. Un projet sans bloc `env.preview` deployerait
+    // le meme nom que la production — a definir avant d ouvrir une branche preview.
+    "          command: ${{ github.ref == 'refs/heads/main' && 'deploy' || 'deploy --env preview' }}",
     '      - name: Tester',
     "        if: matrix.tests != ''",
     '        working-directory: ${{ matrix.dossier }}',
