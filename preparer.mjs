@@ -89,7 +89,7 @@ ${entrees}
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Installer
         working-directory: \${{ matrix.dossier }}
         # `npm ci` d'abord, parce qu'il respecte le verrou ; s'il refuse (verrou
