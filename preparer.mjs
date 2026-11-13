@@ -129,6 +129,17 @@ ${entrees}
 `;
 }
 
+if (args['seulement-fichier']) {
+  // Réécrire seulement l'enchaînement : le jeton du projet existe déjà et son
+  // secret est posé, on ne refabrique rien.
+  const plan = JSON.parse(readFileSync(args.plan, 'utf8'));
+  const dest = join(args.chemin, '.github', 'workflows');
+  mkdirSync(dest, { recursive: true });
+  writeFileSync(join(dest, 'deploiement.yml'), enchainement(plan), 'utf8');
+  console.log(`enchaînement réécrit (${plan.length} Workers), aucun jeton touché`);
+  process.exit(0);
+}
+
 const groupes = await api(`/accounts/${compte}/tokens/permission_groups?per_page=200`);
 const parNom = new Map(groupes.map((g) => [g.name, g.id]));
 const inconnus = droits.filter((d) => !parNom.has(d));
