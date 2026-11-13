@@ -96,7 +96,11 @@ ${entrees}
         # désaccordé, pair manquant), on installe quand même plutôt que de
         # bloquer une mise en ligne.
         run: |
-          if [ -f package-lock.json ]; then npm ci || npm install --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          if [ -f package-lock.json ] && npm ci --no-audit --no-fund; then
+            exit 0
+          fi
+          echo "npm ci a échoué : repli sur npm install --legacy-peer-deps"
+          npm install --no-audit --no-fund --legacy-peer-deps
       - name: Tester
         if: matrix.tests != ''
         working-directory: \${{ matrix.dossier }}
