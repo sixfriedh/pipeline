@@ -1,20 +1,23 @@
-[
-  {
-    "worker": "educagames-api",
-    "dossier": "api",
-    "construction": "npm ci",
-    "tests": "npm test"
-  },
-  {
-    "worker": "educagames-web",
-    "dossier": "frontend",
-    "construction": "npm ci && npx opennextjs-cloudflare build --dangerouslyUseUnsupportedNextVersion",
-    "tests": ""
-  },
-  {
-    "worker": "educagames-play",
-    "dossier": "play",
-    "construction": "npm ci",
-    "tests": "npm test"
-  }
-]
+{
+  "strict": true,
+  "workers": [
+    {
+      "worker": "educagames-api",
+      "dossier": "api",
+      "construction": "npm run typecheck",
+      "tests": "npm test"
+    },
+    {
+      "worker": "educagames-web",
+      "dossier": "frontend",
+      "construction": "npx opennextjs-cloudflare build",
+      "tests": ""
+    },
+    {
+      "worker": "educagames-play",
+      "dossier": "play",
+      "construction": "npm run typecheck",
+      "tests": "npm test"
+    }
+  ]
+}

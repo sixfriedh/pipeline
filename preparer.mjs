@@ -42,14 +42,79 @@ if (!depot || !projet) {
   process.exit(1);
 }
 
-/** L'enchaînement, une entrée de matrice par Worker du dépôt. */
-function enchainement(plan) {
+/**
+ * L'enchaînement, une entrée de matrice par Worker du dépôt.
+ *
+ * `strict` (champ du plan, réglé projet par projet) : aucune voie de repli.
+ * L'installation respecte le verrou ou échoue, les tests passent **avant** la
+ * mise en ligne et l'arrêtent s'ils échouent. Sans ce champ, l'enchaînement
+ * historique reste le même pour les projets qui ne l'ont pas demandé.
+ */
+function enchainement(plan, strict) {
   const entrees = plan.map((p) => [
     '          - worker: ' + p.worker,
     '            dossier: ' + p.dossier,
     '            construction: ' + JSON.stringify(p.construction),
     '            tests: ' + JSON.stringify(p.tests || ''),
   ].join('\n')).join('\n');
+
+  const installer = strict
+    ? [
+      '      - name: Installer',
+      '        working-directory: ${{ matrix.dossier }}',
+      '        # Le verrou fait foi : un verrou desaccorde fait echouer la chaine.',
+      '        run: npm ci --no-audit --no-fund',
+    ]
+    : [
+      '      - name: Installer',
+      '        working-directory: ${{ matrix.dossier }}',
+      '        # npm ci d abord, parce qu il respecte le verrou ; s il refuse,',
+      '        # on installe quand meme plutot que de bloquer une mise en ligne.',
+      '        run: |',
+      '          if [ -f package-lock.json ] && npm ci --no-audit --no-fund; then',
+      '            exit 0',
+      '          fi',
+      '          echo "npm ci a echoue : repli sur npm install"',
+      '          npm install --no-audit --no-fund --legacy-peer-deps',
+    ];
+
+  const construire = [
+    '      - name: Construire',
+    '        working-directory: ${{ matrix.dossier }}',
+    '        run: ${{ matrix.construction }}',
+  ];
+
+  const tester = (bloquant) => [
+    '      - name: Tester',
+    "        if: matrix.tests != ''",
+    '        working-directory: ${{ matrix.dossier }}',
+    '        timeout-minutes: 8',
+    ...(bloquant ? [] : ['        continue-on-error: true']),
+    '        run: ${{ matrix.tests }}',
+  ];
+
+  const mettreEnLigne = [
+    ...(strict ? [] : [
+      '      # La mise en ligne passe AVANT les tests : une suite qui pend ne doit',
+      '      # pas retarder la previsualisation. Les tests restent visibles, en',
+      '      # suite et sans bloquer.',
+    ]),
+    '      - name: Mettre en ligne',
+    '        uses: cloudflare/wrangler-action@v3',
+    '        with:',
+    '          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}',
+    '          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
+    '          workingDirectory: ${{ matrix.dossier }}',
+    // L apercu passe par `--env preview` et non par `--name` : c est ce qui fait
+    // pointer ses liaisons (API, base, bucket) vers les ressources d apercu au
+    // lieu de celles de production. Un projet sans bloc `env.preview` deployerait
+    // le meme nom que la production — a definir avant d ouvrir une branche preview.
+    "          command: ${{ github.ref == 'refs/heads/main' && 'deploy' || 'deploy --env preview' }}",
+  ];
+
+  const etapes = strict
+    ? [...installer, ...construire, ...tester(true), ...mettreEnLigne]
+    : [...installer, ...construire, ...mettreEnLigne, ...tester(false)];
 
   return [
     '# Écrit par 6fried/pipeline — ne pas modifier ici.',
@@ -80,49 +145,27 @@ function enchainement(plan) {
     '      - uses: actions/setup-node@v4',
     '        with:',
     '          node-version: 24',
-    '      - name: Installer',
-    '        working-directory: ${{ matrix.dossier }}',
-    '        # npm ci d abord, parce qu il respecte le verrou ; s il refuse,',
-    '        # on installe quand meme plutot que de bloquer une mise en ligne.',
-    '        run: |',
-    '          if [ -f package-lock.json ] && npm ci --no-audit --no-fund; then',
-    '            exit 0',
-    '          fi',
-    '          echo "npm ci a echoue : repli sur npm install"',
-    '          npm install --no-audit --no-fund --legacy-peer-deps',
-    '      - name: Construire',
-    '        working-directory: ${{ matrix.dossier }}',
-    '        run: ${{ matrix.construction }}',
-    '      # La mise en ligne passe AVANT les tests : une suite qui pend ne doit',
-    '      # pas retarder la previsualisation. Les tests restent visibles, en',
-    '      # suite et sans bloquer.',
-    '      - name: Mettre en ligne',
-    '        uses: cloudflare/wrangler-action@v3',
-    '        with:',
-    '          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}',
-    '          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}',
-    '          workingDirectory: ${{ matrix.dossier }}',
-    // L apercu passe par `--env preview` et non par `--name` : c est ce qui fait
-    // pointer ses liaisons (API, base, bucket) vers les ressources d apercu au
-    // lieu de celles de production. Un projet sans bloc `env.preview` deployerait
-    // le meme nom que la production — a definir avant d ouvrir une branche preview.
-    "          command: ${{ github.ref == 'refs/heads/main' && 'deploy' || 'deploy --env preview' }}",
-    '      - name: Tester',
-    "        if: matrix.tests != ''",
-    '        working-directory: ${{ matrix.dossier }}',
-    '        timeout-minutes: 8',
-    '        continue-on-error: true',
-    '        run: ${{ matrix.tests }}',
+    ...etapes,
     '',
   ].join('\n');
 }
 
+/**
+ * Le plan : soit la liste des Workers (forme historique), soit
+ * `{ strict: true, workers: [...] }`.
+ */
+function lirePlan(chemin) {
+  const brut = JSON.parse(readFileSync(chemin, 'utf8'));
+  if (Array.isArray(brut)) return { strict: false, workers: brut };
+  return { strict: brut.strict === true, workers: brut.workers };
+}
+
 function ecrireEnchainement() {
-  const plan = JSON.parse(readFileSync(args.plan, 'utf8'));
+  const { strict, workers } = lirePlan(args.plan);
   const dest = join(args.chemin, '.github', 'workflows');
   mkdirSync(dest, { recursive: true });
-  writeFileSync(join(dest, 'deploiement.yml'), enchainement(plan), 'utf8');
-  console.log('enchainement ecrit (' + plan.length + ' Workers) : ' + join(dest, 'deploiement.yml'));
+  writeFileSync(join(dest, 'deploiement.yml'), enchainement(workers, strict), 'utf8');
+  console.log('enchainement ecrit (' + workers.length + ' Workers' + (strict ? ', strict' : '') + ') : ' + join(dest, 'deploiement.yml'));
 }
 
 if (args['sans-jeton']) {
