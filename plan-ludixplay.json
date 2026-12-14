@@ -1,0 +1,23 @@
+{
+  "strict": true,
+  "workers": [
+    {
+      "worker": "ludixplay-api",
+      "dossier": "api",
+      "construction": "npm run typecheck",
+      "tests": "npm test"
+    },
+    {
+      "worker": "ludixplay-web",
+      "dossier": "frontend",
+      "construction": "npx opennextjs-cloudflare build",
+      "tests": ""
+    },
+    {
+      "worker": "ludixplay-play",
+      "dossier": "play",
+      "construction": "npm run typecheck",
+      "tests": "npm test"
+    }
+  ]
+}
